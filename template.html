@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ANGKASA — Live Tracking Pesawat Indonesia</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--ink:#111;--paper:#FFF6E9;--accent:#FFD02F;--accent2:#4ECDC4;--danger:#FF6B6B;--card:#fff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100dvh;font-family:"Space Grotesk",system-ui,sans-serif;background:var(--paper);color:var(--ink);overflow:hidden}
+body{display:flex;flex-direction:column}
+header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top));background:var(--accent);border-bottom:3px solid var(--ink);flex-wrap:wrap}
+header h1{font-size:22px;letter-spacing:.5px}
+header .sub{font-size:12px;font-weight:600}
+.chip{border:2px solid var(--ink);background:var(--card);padding:3px 9px;font-size:12px;font-weight:700;box-shadow:2px 2px 0 var(--ink)}
+.chip.on{background:#9BE15D}
+.stats{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.stat{background:var(--card);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);padding:4px 10px;text-align:center}
+.stat b{display:block;font-size:16px;line-height:1.1}
+.stat span{font-size:10px;font-weight:700;letter-spacing:.5px}
+main{display:flex;flex:1;min-height:0;position:relative}
+#map{flex:1;z-index:1}
+aside{width:320px;background:var(--paper);border-right:3px solid var(--ink);overflow-y:auto;padding:12px;z-index:5}
+.panel{background:var(--card);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:12px;margin-bottom:12px}
+.panel h2{font-size:14px;margin-bottom:8px;letter-spacing:.5px}
+button{font:inherit;font-weight:700;border:2px solid var(--ink);background:var(--card);padding:7px 10px;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+button:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+button.on{background:var(--accent)}
+.fbtn{display:block;width:100%;text-align:left;margin-bottom:6px}
+.fbtn .n{float:right;background:var(--ink);color:#fff;padding:0 6px;font-size:12px}
+input[type=search]{width:100%;font:inherit;font-size:16px;padding:8px;border:2px solid var(--ink);margin-bottom:8px}
+.plane-item{border:2px solid var(--ink);background:var(--card);padding:8px;margin-bottom:8px;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+.plane-item b{font-size:14px}
+.plane-item small{display:block;font-size:12px}
+.plane-item .route{font-weight:700;color:#0a6c66}
+#detail{position:absolute;top:12px;right:12px;width:300px;z-index:10;display:none}
+#detail.open{display:block}
+#detail .close{float:right}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;border-bottom:1px dashed #bbb}
+.badge{display:inline-block;border:2px solid var(--ink);padding:1px 7px;font-size:11px;font-weight:800;background:var(--accent2)}
+.mapbtns{position:absolute;left:12px;bottom:24px;z-index:10;display:flex;flex-direction:column;gap:8px}
+#menuBtn{display:none}
+.plane-ico{background:none;border:none}
+.plane-ico svg{filter:drop-shadow(1px 1px 0 rgba(0,0,0,.5))}
+footer{flex:none;font-size:11px;padding:6px 12px;border-top:3px solid var(--ink);background:var(--paper)}
+#backdrop{display:none;position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:4}
+#backdrop.on{display:block}
+#closeSide{display:none;width:100%;margin-bottom:12px;background:var(--danger);color:#fff}
+#detail .handle{width:44px;height:5px;background:#999;border-radius:3px;margin:0 auto 8px;display:none}
+#emptyHint{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:9;background:var(--card);border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:8px 14px;font-weight:700;font-size:13px;display:none;text-align:center;max-width:88vw}
+#legend{position:absolute;left:12px;bottom:76px;z-index:9;background:var(--card);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);padding:7px 10px;font-size:11px;font-weight:700;line-height:1.9}
+#legend i{display:inline-block;width:11px;height:11px;border:1.5px solid var(--ink);margin-right:6px;vertical-align:-1px}
+#hintBar{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:11;background:var(--ink);color:#fff;border:2px solid var(--ink);box-shadow:3px 3px 0 rgba(0,0,0,.35);padding:8px 12px;font-size:13px;font-weight:700;display:none;max-width:92vw;text-align:center}
+#hintBar button{background:var(--accent);margin-left:8px;padding:2px 8px;min-height:0}
+.plane-ico{display:flex;align-items:center;justify-content:center}
+.prog{height:12px;border:2px solid var(--ink);background:#eee;margin:6px 0;position:relative}
+.prog i{position:absolute;inset:0;right:auto;background:var(--accent2)}
+button.on2{background:var(--accent2)}
+@media(pointer:coarse){button{min-height:42px}.plane-item{padding:11px}}
+@media(max-width:900px){
+  aside{position:absolute;top:0;left:0;bottom:0;width:min(85vw,340px);transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 0 var(--ink)}
+  aside.open{transform:none}
+  #menuBtn{display:inline-block}
+  #closeSide{display:block}
+  #detail{top:auto;bottom:0;left:0;right:0;width:100%;max-height:52dvh;overflow-y:auto}
+  #detail .handle{display:block}
+  header h1{font-size:18px}
+  header .sub{display:none}
+}
+@media(max-width:640px){
+  .stats .stat:not(.mainstat){display:none}
+  .stats .stat b{font-size:14px}
+  header{gap:8px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top))}
+  footer{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <button id="menuBtn">☰</button>
+  <div><h1>✈ ANGKASA</h1><div class="sub">Live tracking pesawat — wilayah Indonesia</div></div>
+  <span class="chip on" id="liveChip">LIVE</span>
+  <div class="stats">
+    <div class="stat mainstat"><b id="stTotal">–</b><span>PESAWAT</span></div>
+    <div class="stat"><b id="stAir">–</b><span>DI UDARA</span></div>
+    <div class="stat"><b id="stGround">–</b><span>DI DARAT</span></div>
+  </div>
+</header>
+<main>
+  <div id="backdrop"></div>
+  <aside id="side">
+    <button id="closeSide">✕ Tutup Panel</button>
+    <div class="panel"><h2>CARI PESAWAT</h2>
+      <input type="search" id="q" placeholder="Callsign / no. penerbangan / registrasi…">
+    </div>
+    <div class="panel"><h2>FILTER</h2><div id="filters"></div></div>
+    <div class="panel"><h2>LAYER PETA</h2>
+      <button class="fbtn on" id="tglAirport" aria-pressed="true">Bandara Indonesia <span class="n" id="nAirport">–</span></button>
+      <button class="fbtn" id="btnID">Seluruh Indonesia</button>
+      <button class="fbtn" id="btnLoc">Lokasi Saya</button>
+    </div>
+    <div class="panel"><h2>PESAWAT DI AREA (<span id="nList">0</span>)</h2><div id="list"></div></div>
+    <div class="panel"><h2>SUMBER DATA</h2>
+      <div style="font-size:12px;line-height:1.7">
+        <a href="https://www.flightradar24.com" target="_blank" rel="noopener">Flightradar24</a> · <b id="srcFR24">–</b> pesawat<br>
+        <a href="https://opensky-network.org" target="_blank" rel="noopener">OpenSky Network</a> · <b id="srcOS">–</b> pesawat<br>
+        <a href="https://www.adsb.fi" target="_blank" rel="noopener">adsb.fi</a> · <b id="srcFI">–</b> pesawat<br>
+        <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · <b id="srcLOL">–</b> pesawat<br>
+        <a href="https://ourairports.com" target="_blank" rel="noopener">OurAirports</a> (bandara)
+      </div>
+    </div>
+  </aside>
+  <div id="map"></div>
+  <div id="hintBar">Ketuk pesawat di peta atau daftar untuk lihat detailnya. Geser peta untuk area lain.<button id="hintOk">OK</button></div>
+  <div id="legend">
+    <div><i style="background:#FFD02F"></i>Jelajah tinggi (&gt;25rb ft)</div>
+    <div><i style="background:#4ECDC4"></i>Menengah (10–25rb ft)</div>
+    <div><i style="background:#9BE15D"></i>Rendah (&lt;10rb ft)</div>
+    <div><i style="background:#999"></i>Di darat</div>
+  </div>
+  <div id="emptyHint">Tidak ada pesawat di area ini — geser peta atau perkecil zoom.</div>
+  <div class="mapbtns"><button id="btnRefresh">↻ Refresh</button></div>
+  <div id="detail" class="panel"></div>
+</main>
+<footer>ANGKASA v1.3 — data digabung &amp; didedupe per ICAO24 · refresh 15 detik · gerakan mulus interpolasi · pemakaian pribadi</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const map=L.map("map",{zoomControl:false}).setView([-2.5,118],5);
+L.control.zoom({position:"bottomright"}).addTo(map);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
+let planes=[],markers=new Map(),airportLayer=L.layerGroup().addTo(map),airports=[],filter="all",selected=null,followHex=null,routeLine=null;
+const dotRenderer=L.canvas({padding:.5});
+function distKm(a,b,c,d){ const R=6371,r=x=>x*Math.PI/180; const h=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+function apByIata(code){ return airports.find(a=>a.iata===code); }
+const HELI=/^(H|EC|AS3|AS5|AW|BK|MD5|R22|R44|R66|B06|B47|B50|B52|UH|CH|MI)/;
+function cat(p){
+  if(p.on_ground) return "ground";
+  if(HELI.test(p.type||"")) return "heli";
+  if(p.flight||p.airline) return "commercial";
+  return "general";
+}
+const FILTERS=[["all","Semua"],["commercial","Komersial"],["general","Umum & Pribadi"],["heli","Helikopter"],["ground","Di Darat"]];
+function planeSVG(track,color,sz){
+  sz=sz||26;
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" style="transform:rotate(${track||0}deg)"><path d="M12 1 L14.5 9 L22 13 L22 15.5 L14.5 13.5 L14.5 19 L17 21 L17 22.5 L12 21.5 L7 22.5 L7 21 L9.5 19 L9.5 13.5 L2 15.5 L2 13 L9.5 9 Z" fill="${color}" stroke="#111" stroke-width="1"/></svg>`;
+}
+function color(p){
+  if(p.on_ground) return "#999";
+  const a=p.alt_ft||0;
+  if(a<10000) return "#9BE15D";
+  if(a<25000) return "#4ECDC4";
+  return "#FFD02F";
+}
+async function loadAirports(){
+  try{
+    const r=await fetch("/api/airports"); const d=await r.json();
+    airports=d.airports||[]; $("nAirport").textContent=airports.length;
+    airportLayer.clearLayers();
+    for(const a of airports){
+      L.circleMarker([a.lat,a.lon],{radius:a.type==="large_airport"?5:3,color:"#111",weight:1.5,fillColor:"#fff",fillOpacity:1})
+       .bindPopup(`<b>${a.iata||a.icao}</b> — ${a.name}<br>${a.city}`)
+       .addTo(airportLayer);
+    }
+  }catch(e){}
+}
+async function load(){
+  const b=map.getBounds();
+  const bbox=`${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
+  $("liveChip").textContent="MEMUAT…";
+  try{
+    const r=await fetch(`/api/planes?bbox=${bbox}`); const d=await r.json();
+    planes=d.planes||[];
+    $("stTotal").textContent=d.total;
+    $("stAir").textContent=planes.filter(p=>!p.on_ground).length;
+    $("stGround").textContent=planes.filter(p=>p.on_ground).length;
+    $("srcFR24").textContent=d.sources["Flightradar24"]??"–";
+    $("srcOS").textContent=d.sources["OpenSky"]??"–";
+    $("srcFI").textContent=d.sources["adsb.fi"]??"–";
+    $("srcLOL").textContent=d.sources["adsb.lol"]??"–";
+    $("liveChip").textContent="LIVE "+new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+    render();
+    if(followHex){ const fp=planes.find(x=>x.hex===followHex); if(fp) map.panTo([fp.lat,fp.lon]); }
+  }catch(e){ $("liveChip").textContent="OFFLINE"; }
+}
+function visible(){
+  const q=$("q").value.trim().toUpperCase();
+  return planes.filter(p=>{
+    if(filter!=="all"&&cat(p)!==filter) return false;
+    if(q&&![p.callsign,p.flight,p.reg,p.type,p.origin,p.dest].some(v=>(v||"").toUpperCase().includes(q))) return false;
+    return true;
+  });
+}
+function render(){
+  const vis=visible();
+  $("emptyHint").style.display=vis.length?"none":"block";
+  const z=map.getZoom();
+  const sz=z<=6?18:(z<=8?22:26);
+  const seen=new Set();
+  const iconCap=600;
+  vis.forEach((p,i)=>{
+    seen.add(p.hex);
+    const pos=extrapolate(p,Date.now());
+    let m=markers.get(p.hex);
+    if(i<iconCap){
+      const hit=Math.max(sz+14,38);
+      const icon=L.divIcon({className:"plane-ico",html:planeSVG(p.track,color(p),sz),iconSize:[hit,hit],iconAnchor:[hit/2,hit/2]});
+      if(m&&m._isDot){ map.removeLayer(m); m=null; }
+      if(m){ m.setLatLng(pos); m.setIcon(icon); }
+      else{ m=L.marker(pos,{icon}).addTo(map); m.on("click",()=>showDetail(p.hex)); markers.set(p.hex,m); }
+    }else{
+      if(m&&!m._isDot){ map.removeLayer(m); m=null; }
+      if(m){ m.setLatLng(pos); }
+      else{ m=L.circleMarker(pos,{renderer:dotRenderer,radius:3,color:"#111",weight:1,fillColor:color(p),fillOpacity:.9}).addTo(map); m._isDot=true; m.on("click",()=>showDetail(p.hex)); markers.set(p.hex,m); }
+    }
+  });
+  for(const [h,m] of markers){ if(!seen.has(h)){ map.removeLayer(m); markers.delete(h); } }
+  // filters with counts
+  $("filters").innerHTML=FILTERS.map(([k,label])=>{
+    const n=k==="all"?planes.length:planes.filter(p=>cat(p)===k).length;
+    return `<button class="fbtn ${filter===k?"on":""}" data-f="${k}" aria-pressed="${filter===k}">${label} <span class="n">${n}</span></button>`;
+  }).join("");
+  document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;render();});
+  // list (max 80, terdekat dari tengah peta dulu)
+  const c=map.getCenter();
+  const sorted=[...vis].sort((a,b)=>distKm(c.lat,c.lng,a.lat,a.lon)-distKm(c.lat,c.lng,b.lat,b.lon));
+  $("nList").textContent=vis.length;
+  $("list").innerHTML=sorted.slice(0,80).map(p=>`
+    <div class="plane-item" data-h="${p.hex}">
+      <b>${p.flight||p.callsign||p.hex.toUpperCase()}</b> ${p.type?`<span class="badge">${p.type}</span>`:""} <small style="display:inline">· ${Math.round(distKm(c.lat,c.lng,p.lat,p.lon))} km</small>
+      ${p.origin||p.dest?`<small class="route">${p.origin||"?"} → ${p.dest||"?"}</small>`:""}
+      <small>${p.reg||""} · ${p.on_ground?"di darat":Math.round(p.alt_ft||0).toLocaleString("id-ID")+" ft · "+Math.round(p.gs_kt||0)+" kt"}</small>
+    </div>`).join("")||"<small>Tidak ada pesawat di area ini. Geser/perkecil peta.</small>";
+  document.querySelectorAll(".plane-item").forEach(el=>el.onclick=()=>{ const p=planes.find(x=>x.hex===el.dataset.h); if(p) map.flyTo([p.lat,p.lon],Math.max(map.getZoom(),8)); showDetail(el.dataset.h); if(window.innerWidth<=900) closeSide();});
+  if(selected) showDetail(selected,true);
+}
+function showDetail(hex,keep){
+  const p=planes.find(x=>x.hex===hex); if(!p) return;
+  selected=hex;
+  const d=$("detail");
+  // garis rute + progres bila bandara asal/tujuan dikenal
+  if(routeLine){ map.removeLayer(routeLine); routeLine=null; }
+  let progHtml="";
+  const ao=apByIata(p.origin), ad=apByIata(p.dest);
+  if(ao&&ad){
+    routeLine=L.layerGroup([
+      L.polyline([[ao.lat,ao.lon],[ad.lat,ad.lon]],{color:"#111",weight:2,dashArray:"6 6",opacity:.55}),
+      L.polyline([[ao.lat,ao.lon],[p.lat,p.lon]],{color:"#0a6c66",weight:3})
+    ]).addTo(map);
+    const total=distKm(ao.lat,ao.lon,ad.lat,ad.lon), done=distKm(ao.lat,ao.lon,p.lat,p.lon);
+    const pct=Math.max(0,Math.min(100,Math.round(done/total*100)));
+    const sisa=Math.max(0,Math.round(distKm(p.lat,p.lon,ad.lat,ad.lon)));
+    progHtml=`<div class="prog"><i style="width:${pct}%"></i></div><small style="font-weight:700">Sudah ${pct}% perjalanan · sisa ±${sisa.toLocaleString("id-ID")} km ke ${p.dest}</small>`;
+  }
+  const vr=p.vrate_fpm||0;
+  const vrTxt=p.on_ground?"di darat":(vr>100?`Naik ↑ ${Math.round(vr).toLocaleString("id-ID")} ft/mnt`:(vr<-100?`Turun ↓ ${Math.round(-vr).toLocaleString("id-ID")} ft/mnt`:"Datar"));
+  const following=followHex===hex;
+  d.innerHTML=`<div class="handle"></div><button class="close" onclick="closeDetail()">✕</button>
+    <h2>${p.flight||p.callsign||p.hex.toUpperCase()}</h2>
+    ${p.origin||p.dest?`<div style="font-size:18px;font-weight:800;margin:6px 0">${p.origin||"?"} → ${p.dest||"?"}</div>`:""}
+    ${progHtml}
+    <div class="kv"><span>Callsign</span><b>${p.callsign||"–"}</b></div>
+    <div class="kv"><span>Registrasi</span><b>${p.reg||"–"}</b></div>
+    <div class="kv"><span>Tipe</span><b>${p.type||"–"}</b></div>
+    <div class="kv"><span>Maskapai</span><b>${p.airline||"–"}</b></div>
+    <div class="kv"><span>Ketinggian</span><b>${p.on_ground?"di darat":Math.round(p.alt_ft||0).toLocaleString("id-ID")+" ft"}</b></div>
+    <div class="kv"><span>Kecepatan</span><b>${Math.round(p.gs_kt||0)} kt</b></div>
+    <div class="kv"><span>Arah</span><b>${p.track!=null?Math.round(p.track)+"°":"–"}</b></div>
+    <div class="kv"><span>Vertikal</span><b>${vrTxt}</b></div>
+    <div class="kv"><span>Squawk</span><b>${p.squawk||"–"}</b></div>
+    <div class="kv"><span>ICAO24</span><b>${p.hex.toUpperCase()}</b></div>
+    <div class="kv"><span>Sumber</span><b>${(p.sources||[p.source]).join(", ")}</b></div>
+    <div style="margin-top:8px"><button class="${following?"on2":""}" onclick="toggleFollow('${p.hex}')">${following?"■ Berhenti Mengikuti":"▶ Ikuti Pesawat Ini"}</button></div>`;
+  d.classList.add("open");
+  if(!keep){
+    const m=markers.get(hex);
+    if(m){
+      if(window.innerWidth<=900){ const pt=map.latLngToContainerPoint(m.getLatLng()); pt.y+=map.getSize().y*0.24; map.panTo(map.containerPointToLatLng(pt)); }
+      else map.panTo(m.getLatLng());
+    }
+  }
+}
+function closeDetail(){
+  $("detail").classList.remove("open");
+  if(routeLine){ map.removeLayer(routeLine); routeLine=null; }
+  selected=null;
+}
+function toggleFollow(hex){
+  followHex=(followHex===hex)?null:hex;
+  if(followHex){ const p=planes.find(x=>x.hex===hex); if(p) map.flyTo([p.lat,p.lon],Math.max(map.getZoom(),8)); }
+  showDetail(hex,true);
+}
+$("q").addEventListener("input",render);
+$("btnRefresh").onclick=load;
+$("btnID").onclick=()=>map.setView([-2.5,118],5);
+$("btnLoc").onclick=()=>map.locate({setView:true,maxZoom:9});
+function openSide(){ $("side").classList.add("open"); $("backdrop").classList.add("on"); $("side").scrollTop=0; }
+function closeSide(){ $("side").classList.remove("open"); $("backdrop").classList.remove("on"); }
+$("menuBtn").onclick=openSide;
+$("closeSide").onclick=closeSide;
+$("backdrop").onclick=closeSide;
+$("tglAirport").onclick=function(){
+  const on=this.classList.toggle("on"); this.setAttribute("aria-pressed",on);
+  if(on) airportLayer.addTo(map); else map.removeLayer(airportLayer);
+};
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ closeDetail(); closeSide(); }});
+if(!sessionStorage.getItem("angkasa-hint")){ $("hintBar").style.display="block"; }
+$("hintOk").onclick=()=>{ $("hintBar").style.display="none"; sessionStorage.setItem("angkasa-hint","1"); };
+window.addEventListener("resize",()=>map.invalidateSize());
+let deb; map.on("moveend",()=>{clearTimeout(deb); deb=setTimeout(load,800);});
+function extrapolate(p, nowMs){
+  if(p.on_ground || !p.gs_kt || p.track==null || !p.ts) return [p.lat,p.lon];
+  let dt=(nowMs/1000)-p.ts;
+  if(dt<0) dt=0; if(dt>60) dt=60;
+  const dist=p.gs_kt*0.514444*dt; // meter
+  const tr=p.track*Math.PI/180;
+  const dLat=dist*Math.cos(tr)/111320;
+  const dLon=dist*Math.sin(tr)/(111320*Math.cos(p.lat*Math.PI/180));
+  return [p.lat+dLat, p.lon+dLon];
+}
+setInterval(()=>{
+  const now=Date.now();
+  for(const p of planes){
+    const m=markers.get(p.hex); if(!m) continue;
+    m.setLatLng(extrapolate(p,now));
+  }
+  if(followHex){ const fp=planes.find(x=>x.hex===followHex); if(fp) map.panTo(extrapolate(fp,now),{animate:false}); }
+},1000);
+loadAirports(); load(); setInterval(load,15000);
+</script>
+</body>
+</html>
